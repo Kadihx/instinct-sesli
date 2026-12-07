@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Instinct, sesli</title>
+<style>
+body{font-family:-apple-system,system-ui,sans-serif;margin:0;background:#faf8f5;color:#111}
+main{max-width:640px;margin:0 auto;padding:20px}
+h1{font-size:26px;margin:8px 0 4px}p.sub{margin:0 0 16px;color:#555}
+#log{display:flex;flex-direction:column;gap:8px;min-height:140px;max-height:45vh;overflow-y:auto;margin-bottom:14px}
+.m{margin:0;padding:10px 12px;border-radius:12px;line-height:1.45;max-width:90%}
+.u{background:#e8e4dd;align-self:flex-end}.a{background:#fff;border:1px solid #ddd;align-self:flex-start}
+.m b{display:block;font-size:12px;opacity:.6;margin-bottom:2px}
+#talk{width:100%;min-height:90px;font-size:19px;font-weight:600;border-radius:20px;border:0;background:#111;color:#fff;margin-bottom:12px}
+#talk.on{background:#c62828}
+.row{display:flex;gap:8px;margin-bottom:10px}
+input{flex:1;min-width:0;font-size:16px;padding:10px 12px;border-radius:12px;border:1px solid #bbb}
+button.s{font-size:15px;padding:10px 14px;border-radius:12px;border:1px solid #bbb;background:#fff}
+#note{color:#a33;margin:8px 0}small{color:#666;display:block;margin-top:16px;line-height:1.4}
+</style></head><body><main>
+<h1>Instinct, sesli</h1>
+<p class="sub">Butona dokun ve konuş, bitince tekrar dokun. Cevap yazılır ve sesli okunur.</p>
+<div id="log"><p class="m a"><b>Instinct</b>Hazırım. Butona dokun ve konuş.</p></div>
+<button id="talk" type="button">Dokun, konuş. Bitince tekrar dokun</button>
+<div class="row"><input id="t" placeholder="Ya da yaz"><button class="s" id="send" type="button">Gönder</button></div>
+<div class="row"><button class="s" id="spk" type="button">Sesli okuma: açık</button></div>
+<div id="note"></div>
+<small>Ücretsiz: konuşma tanıma ve sesli okuma telefonunun tarayıcısından, cevaplar anahtarsız ücretsiz bir internet yapay zekasından (Pollinations) gelir. Söylediklerin o servise gider, özel bir şey söyleme. Sohbet kaydedilmez. Bu sayfa Instinct'in son konuşmalarını bilmez.</small>
+</main>
+<script>
+const BRIEF=`Sen Berat'in sesli asistanisin: "Instinct"in telefon sesi. Turkce konus, kisa ve net cevap ver (en fazla 3-4 cumle, sesli okunacak), samimi ama dolambacsiz. Durust ol, bilmedigini uydurma, is verilecekse "bunu Instinct'e WhatsApp'tan yaz" de.
+Berat hakkinda (7 Aralik 2026 itibariyle kisa ozet, canli degil): lise 12. sinif, hafta ici 08:30-15:30 okulda, YKS hazirligi yapiyor. Projeleri: Lunatic Academy (esporcular icin AI koclugu, 21 Aralik cikis), ajans icin video uretim hatti, Kerem Hoca icin site taslaklari. Instinct onun WhatsApp'taki yapay zeka asistani: hatirlatir, arastirir, plan ve dosya hazirlar; onaysiz para harcamaz, yayinlamaz.`;
+const $=id=>document.getElementById(id);let msgs=[],busy=false,speak=true,rec=null,listening=false,finalT='';
+const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+function add(role,t){const p=document.createElement('p');p.className='m '+(role==='user'?'u':'a');const b=document.createElement('b');b.textContent=role==='user'?'Sen':'Instinct';p.appendChild(b);p.appendChild(document.createTextNode(t));$('log').appendChild(p);$('log').scrollTop=1e9;return p}
+function say(t){if(!speak||!window.speechSynthesis)return;speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(t);u.lang='tr-TR';const v=speechSynthesis.getVoices().find(x=>x.lang&&x.lang.toLowerCase().startsWith('tr'));if(v)u.voice=v;speechSynthesis.speak(u)}
+async function send(q){q=(q||'').trim();if(!q||busy)return;if(window.speechSynthesis)speechSynthesis.speak(new SpeechSynthesisUtterance(''));
+msgs.push({role:'user',content:q});add('user',q);$('t').value='';busy=true;$('note').textContent='';const th=add('a','Düşünüyor…');
+try{const r=await fetch('https://text.pollinations.ai/openai',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({model:'openai',messages:[{role:'system',content:BRIEF},...msgs.slice(-12)]})});
+const j=await r.json();const a=((j.choices&&j.choices[0]&&j.choices[0].message.content)||'').trim()||'Cevap gelmedi, tekrar dene.';
+th.remove();msgs.push({role:'assistant',content:a});add('a',a);say(a)}catch(e){th.remove();$('note').textContent='Bağlantı hatası, tekrar dene.'}busy=false}
+function start(){if(!SR){$('note').textContent='Bu tarayıcıda konuşma tanıma yok. Yaz ya da klavyedeki mikrofonu kullan.';return}
+if(window.speechSynthesis)speechSynthesis.cancel();rec=new SR();rec.lang='tr-TR';rec.interimResults=true;rec.continuous=false;finalT='';
+rec.onresult=e=>{let s='';for(let i=0;i<e.results.length;i++)s+=e.results[i][0].transcript;finalT=s;$('t').value=s};
+rec.onerror=e=>{setL(false);$('note').textContent=(e.error==='not-allowed'||e.error==='service-not-allowed')?'Mikrofon izni verilmedi. Tarayıcı ayarlarından izin ver ya da klavyedeki mikrofonu kullan.':'Ses alınamadı ('+e.error+').'};
+rec.onend=()=>{setL(false);if(finalT.trim())send(finalT)};
+try{rec.start();setL(true);$('note').textContent=''}catch(e){$('note').textContent='Mikrofon başlatılamadı.'}}
+function setL(v){listening=v;$('talk').classList.toggle('on',v);$('talk').textContent=v?'Dinliyorum… bitirmek için tekrar dokun':'Dokun, konuş. Bitince tekrar dokun'}
+$('talk').onclick=()=>{if(listening){try{rec.stop()}catch(e){}}else start()};
+$('send').onclick=()=>send($('t').value);$('t').onkeydown=e=>{if(e.key==='Enter')send($('t').value)};
+$('spk').onclick=()=>{speak=!speak;if(!speak&&window.speechSynthesis)speechSynthesis.cancel();$('spk').textContent=speak?'Sesli okuma: açık':'Sesli okuma: kapalı'};
+</script></body></html>
